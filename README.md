@@ -6,47 +6,38 @@
 
 <p align="center">
   <strong>iOS Resolution Changer</strong><br>
-  Change, read, and restore your device display resolution using the hotd0g exploit.
-</p>
-
-<p align="center">
-  <a href="https://github.com/raad67/67/releases"><img src="https://img.shields.io/github/v/release/raad67/67?style=flat-square&label=Latest%20Release" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/iOS-18.0%E2%80%9327.0.1-blue?style=flat-square" alt="iOS 18.0 to 27.0.1">
-  <img src="https://img.shields.io/badge/iOS-27.2%20Beta%201%20%2F%202-blue?style=flat-square" alt="iOS 27.2 Beta 1 and 2">
+  Change, read, and restore your device display resolution using hotd0g.
 </p>
 
 ## Features
 
-- Read Device Resolution
-- Custom Resolution
-- iPhone & iPad Presets
-- Backup Original Resolution
-- Restore Original Resolution
+- Read device resolution
+- Apply a custom resolution
+- iPhone and iPad presets
+- Back up the original resolution
+- Restore the original configuration
 
-## Supported iOS Versions
+## Requirements
 
-- iOS 18.0 – 27.0.1
-- iOS 27.2 Beta 1 / Beta 2
+- iOS 18.0 or later (the current app deployment target).
+- hotd0g must successfully grant access on the device's iOS build.
+- On iOS 18 and iOS 27, hotd0g requires a FileProvider carrier. The current implementation attempts to use the iCloud Drive carrier, so iCloud Drive availability may affect access.
 
 ## Installation
 
-Download the latest unsigned IPA from [Releases](https://github.com/raad67/67/releases) and install it using **SideStore** or **LiveContainer**.
+Download the latest unsigned IPA from [Releases](https://github.com/raad67/67/releases) and install it using SideStore or LiveContainer.
 
 ## Usage
 
 1. Open 67.
-2. Read your device resolution (no pairing required).
+2. Read the device's current resolution.
 3. Select a preset or enter a custom resolution.
 4. Apply the changes.
-5. Reboot your device.
-6. Open 67 again and tap **Respring**.
+5. Reboot the device if required.
+6. Reopen 67 and use Respring if available.
 
-This app uses [hotd0g](https://github.com/lostfnm/hotd0g) to access the resolution preferences on the same device. The exploit must successfully grant access on your iOS version before edits are possible. hotd0g is GPL-3.0-or-later, and its original copyright notices are preserved.\n\n## Disclaimer
+67 uses the [hotd0g](https://github.com/lostfnm/hotd0g) implementation to access the display preference file on the same device. Access depends on the iOS build, FileProvider carrier setup, and whether the exploit's grant succeeds. Keep a backup of the original display configuration before making changes.
 
-Use at your own risk. Always keep a backup of your original display configuration.
+## Disclaimer
 
----
-
-<p align="center">
-  Made by <a href="https://x.com/15iwx?s=11">@15iwx</a>
-</p>
+Use at your own risk. This project does not provide a jailbreak and does not guarantee compatibility with every iOS release.
