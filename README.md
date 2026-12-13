@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>iOS Resolution Changer</strong><br>
-  Change, read, and restore your device display resolution using the Airlift exploit.
+  Change, read, and restore your device display resolution using the hotd0g exploit.
 </p>
 
 <p align="center">
@@ -35,14 +35,13 @@ Download the latest unsigned IPA from [Releases](https://github.com/raad67/67/re
 ## Usage
 
 1. Open 67.
-2. pair your device.
-3. Read your device resolution.
-4. Select a preset or enter a custom resolution.
-5. Apply the changes.
-6. Reboot your device.
-7. Open 67 again and tap **Respring**.
+2. Read your device resolution (no pairing required).
+3. Select a preset or enter a custom resolution.
+4. Apply the changes.
+5. Reboot your device.
+6. Open 67 again and tap **Respring**.
 
-## Disclaimer
+This app uses [hotd0g](https://github.com/lostfnm/hotd0g) to access the resolution preferences on the same device. The exploit must successfully grant access on your iOS version before edits are possible. hotd0g is GPL-3.0-or-later, and its original copyright notices are preserved.\n\n## Disclaimer
 
 Use at your own risk. Always keep a backup of your original display configuration.
 

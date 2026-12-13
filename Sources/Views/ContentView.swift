@@ -1,24 +1,18 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import UIKit
 
 struct ContentView: View {
-    @StateObject private var pairingController = PairingController.shared
     @AppStorage("hasShown67Instructions") private var hasShownInstructions = false
     @AppStorage("67AppLanguage") private var selectedLanguage = ""
     @AppStorage("pendingSpringBoardRespring") private var restartRequired = false
 
-    @State private var pairingName = PairingStore.currentFileName
     @State private var widthText = ""
     @State private var heightText = ""
     @State private var currentResolution = "—"
 
-    @AppStorage("airliftTargetHost") private var targetHost = "10.7.0.1"
-    @State private var airliftStatus = "Not verified"
     @State private var isReading = false
     @State private var isApplying = false
     @State private var isRestoring = false
-    @State private var importingPairing = false
     @State private var showingPresets = false
     @State private var showingInstructions = false
     @State private var showingLanguagePicker = false
@@ -35,12 +29,10 @@ struct ContentView: View {
         return CanvasResolution(width: width, height: height)
     }
 
-    private var canStartAirlift: Bool {
-        PairingStore.currentURL != nil && !isBusy
-    }
+    private var canStartHotd0g: Bool { !isBusy }
 
     private var isBusy: Bool {
-        isReading || isApplying || isRestoring || pairingController.running
+        isReading || isApplying || isRestoring
     }
 
     var body: some View {
@@ -66,97 +58,6 @@ struct ContentView: View {
                     .listRowBackground(Color.clear)
                 }
 
-                Section {
-                    HStack(alignment: .center) {
-                        Label("Pairing file", systemImage: "doc.text")
-                        Spacer(minLength: 8)
-                        Text(pairingName)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-
-                    HStack(spacing: 12) {
-                        Button {
-                            importingPairing = true
-                        } label: {
-                            Label("Import file", systemImage: "folder")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .disabled(isBusy)
-
-                        Button {
-                            Task { await pairTargetDevice() }
-                        } label: {
-                            HStack(spacing: 6) {
-                                if pairingController.running {
-                                    ProgressView()
-                                } else {
-                                    Image(systemName: "link")
-                                }
-                                Text(pairingController.running ? "Pairing…" : "Pair")
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .disabled(isBusy)
-                    }
-                    .buttonStyle(.plain)
-
-                    if pairingController.running {
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack(spacing: 8) {
-                                ProgressView().controlSize(.small)
-                                Text(pairingController.pairingStatus)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            Text("On your device: Settings → Privacy & Security → Developer Mode → Pair with 67")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-
-                            if let pin = pairingController.pairingPIN {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Text("VERIFICATION CODE")
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(.secondary)
-
-                                    HStack {
-                                        Text(pin)
-                                            .font(.system(size: 34, weight: .bold, design: .monospaced))
-                                            .monospacedDigit()
-                                        Spacer()
-                                        Button {
-                                            UIPasteboard.general.string = pin
-                                        } label: {
-                                            Label("Copy", systemImage: "doc.on.doc")
-                                        }
-                                        .buttonStyle(.plain)
-                                        .foregroundStyle(.tint)
-                                    }
-
-                                }
-                                .padding(14)
-                                .background(Color(uiColor: .tertiarySystemGroupedBackground))
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                            }
-
-                            Button(role: .destructive) {
-                                pairingController.softCancel()
-                            } label: {
-                                Label("Cancel Pairing", systemImage: "xmark")
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.vertical, 6)
-                    } else if pairingController.pairingStatus != "idle" {
-                        Text(pairingController.pairingStatus)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
                     if hasReadDevice {
                     Section {
                         Button {
@@ -177,7 +78,7 @@ struct ContentView: View {
                                 }
                             }
                         }
-                        .disabled(!canStartAirlift)
+                        .disabled(!canStartHotd0g)
 
                         HStack {
                             Text("Current")
@@ -211,7 +112,7 @@ struct ContentView: View {
                                     .fontWeight(.semibold)
                             }
                         }
-                        .disabled(!canStartAirlift || selectedResolution == nil)
+                        .disabled(!canStartHotd0g || selectedResolution == nil)
                     }
                 } else {
                     Section {
@@ -233,7 +134,7 @@ struct ContentView: View {
                                 }
                             }
                         }
-                        .disabled(!canStartAirlift)
+                        .disabled(!canStartHotd0g)
 
                     }
                 }
@@ -250,7 +151,7 @@ struct ContentView: View {
                                 Label("Restore backup", systemImage: "arrow.uturn.backward")
                             }
                         }
-                        .disabled(!canStartAirlift)
+                        .disabled(!canStartHotd0g)
                     }
                 }
 
@@ -331,7 +232,7 @@ struct ContentView: View {
                             )
                     }
                     .buttonStyle(.plain)
-                    .disabled(!canStartAirlift)
+                    .disabled(!canStartHotd0g)
                 }
             }
         }
@@ -340,13 +241,6 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
         .statusBarHidden(UIDevice.current.userInterfaceIdiom == .phone)
         .persistentSystemOverlays(UIDevice.current.userInterfaceIdiom == .phone ? .hidden : .automatic)
-        .fileImporter(
-            isPresented: $importingPairing,
-            allowedContentTypes: [.data, .propertyList],
-            allowsMultipleSelection: false
-        ) { result in
-            importPairing(result)
-        }
         .fullScreenCover(isPresented: $showingPresets) {
             PresetPickerView { preset in
                 widthText = String(preset.resolution.width)
@@ -388,13 +282,6 @@ struct ContentView: View {
             } else if !hasShownInstructions {
                 showingInstructions = true
             }
-        }
-        .onChange(of: pairingName) { _, _ in
-            hasReadDevice = false
-            widthText = ""
-            heightText = ""
-            currentResolution = "—"
-            airliftStatus = "Not verified"
         }
     }
 
@@ -549,65 +436,21 @@ struct ContentView: View {
         .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
     }
 
-    // MARK: - Pairing
-
-    @MainActor
-    private func importPairing(_ result: Result<[URL], Error>) {
-        do {
-            guard let url = try result.get().first else { return }
-            let saved = try PairingStore.importFile(from: url)
-            hasReadDevice = false
-            widthText = ""
-            heightText = ""
-            currentResolution = "—"
-            airliftStatus = "Not verified"
-            pairingName = saved.lastPathComponent
-            statusMessage = "Pairing file imported."
-            hasError = false
-        } catch {
-            present(error)
-        }
-    }
-
-    @MainActor
-    private func pairTargetDevice() async {
-        do {
-            let path = try await pairingController.startAndWait()
-            let saved = try PairingStore.importFile(from: URL(fileURLWithPath: path))
-            hasReadDevice = false
-            widthText = ""
-            heightText = ""
-            currentResolution = "—"
-            airliftStatus = "Not verified"
-            pairingName = saved.lastPathComponent
-            statusMessage = "Pairing succeeded. Read the device to verify the Airlift connection."
-            hasError = false
-        } catch {
-            present(error)
-        }
-    }
-
     // MARK: - Device read / resolution apply
 
     @MainActor
     private func readCurrent() async {
-        guard PairingStore.currentURL != nil else {
-            present(AirliftBridgeError.missingPairingFile)
-            return
-        }
-
         isReading = true
         hasReadDevice = false
         widthText = ""
         heightText = ""
         currentResolution = "—"
-        airliftStatus = "Connecting…"
-        statusMessage = "Opening the paired-device session and reading the display configuration."
+        statusMessage = "Opening hotd0g and reading this device’s display configuration."
         hasError = false
         defer { isReading = false }
 
         do {
-            let data = try await AirliftBridge.readDisplayConfiguration(pairingURL: PairingStore.currentURL, targetHost: targetHost)
+            let data = try await Hotd0gBridge.readDisplayConfiguration()
             guard let resolution = try ResolutionPlistEditor.values(from: data) else {
                 throw ResolutionEditorError.invalidPropertyList
             }
@@ -616,11 +459,9 @@ struct ContentView: View {
             widthText = String(resolution.width)
             heightText = String(resolution.height)
             hasReadDevice = true
-            airliftStatus = "Device verified"
-            statusMessage = "Airlift read the device configuration successfully."
+                statusMessage = "hotd0g read the device configuration successfully."
             hasError = false
         } catch {
-            airliftStatus = "Connection failed"
             hasReadDevice = false
             present(error)
         }
@@ -632,10 +473,6 @@ struct ContentView: View {
             present(ResolutionEditorError.invalidPropertyList)
             return
         }
-        guard let pairing = PairingStore.currentURL else {
-            present(AirliftBridgeError.missingPairingFile)
-            return
-        }
         guard let width = Int(widthText), let height = Int(heightText) else {
             present(ResolutionEditorError.invalidNumber)
             return
@@ -645,22 +482,22 @@ struct ContentView: View {
 
         do {
             try ResolutionPlistEditor.validate(width: width, height: height)
-            let original = try await AirliftBridge.readDisplayConfiguration(pairingURL: pairing, targetHost: targetHost)
+            let original = try await Hotd0gBridge.readDisplayConfiguration()
             try BackupStore.save(original)
 
             let modified = try ResolutionPlistEditor.applying(width: width, height: height, to: original)
             do {
-                try await AirliftBridge.writeDisplayConfiguration(modified, pairingURL: pairing, targetHost: targetHost)
-                let verified = try await AirliftBridge.readDisplayConfiguration(pairingURL: pairing, targetHost: targetHost)
+                try await Hotd0gBridge.writeDisplayConfiguration(modified)
+                let verified = try await Hotd0gBridge.readDisplayConfiguration()
                 guard let actual = try ResolutionPlistEditor.values(from: verified),
                       actual == CanvasResolution(width: width, height: height) else {
                     throw ResolutionEditorError.verificationFailed
                 }
             } catch {
                 do {
-                    try await AirliftBridge.writeDisplayConfiguration(original, pairingURL: pairing, targetHost: targetHost)
+                    try await Hotd0gBridge.writeDisplayConfiguration(original)
                 } catch let rollbackError {
-                    throw AirliftBridgeError.operationFailed(
+                    throw Hotd0gBridgeError.operationFailed(
                         "Apply failed: \(error.localizedDescription). Automatic restore also failed: \(rollbackError.localizedDescription). Keep the device connected and restore the saved backup."
                     )
                 }
@@ -679,17 +516,13 @@ struct ContentView: View {
 
     @MainActor
     private func restoreBackup() async {
-        guard let pairing = PairingStore.currentURL else {
-            present(AirliftBridgeError.missingPairingFile)
-            return
-        }
         isRestoring = true
         defer { isRestoring = false }
 
         do {
             let backup = try BackupStore.loadLatest()
-            try await AirliftBridge.writeDisplayConfiguration(backup, pairingURL: pairing, targetHost: targetHost)
-            let verified = try await AirliftBridge.readDisplayConfiguration(pairingURL: pairing, targetHost: targetHost)
+            try await Hotd0gBridge.writeDisplayConfiguration(backup)
+            let verified = try await Hotd0gBridge.readDisplayConfiguration()
             guard verified == backup else { throw ResolutionEditorError.verificationFailed }
 
             if let resolution = try ResolutionPlistEditor.values(from: verified) {
@@ -709,7 +542,7 @@ struct ContentView: View {
     @MainActor
     private func runRespring() {
         guard NeoSpring.trigger() else {
-            present(AirliftBridgeError.operationFailed("The respring action could not be started. Reboot the device manually."))
+            present(Hotd0gBridgeError.operationFailed("The respring action could not be started. Reboot the device manually."))
             return
         }
         restartRequired = false
@@ -722,19 +555,9 @@ struct ContentView: View {
         hasError = true
         statusMessage = error.localizedDescription
 
-        if let bridgeError = error as? AirliftBridgeError {
-            switch bridgeError {
-            case .missingPairingFile:
-                errorTitle = selectedLanguage == "ar" ? "ملف الاقتران مطلوب" : "Pairing file required"
-                errorMessage = selectedLanguage == "ar"
-                    ? "يرجى استيراد ملف الاقتران أولاً."
-                    : "Import a pairing file before using Airlift."
-            case .operationFailed:
-                errorTitle = "Airlift"
-                errorMessage = selectedLanguage == "ar"
-                    ? "تعذّر إكمال العملية عبر Airlift.\n(غالباً ملف الريزلوشن تالف. انتقل إلى الإعدادات ← الشاشة والإضاءة ← تكبير الشاشة، واختر الخيار الثاني، ثم حاول مرة أخرى.)"
-                    : "Airlift operation failed.\n(Your resolution file may be corrupted. Go to Settings → Display & Brightness → Display Zoom, select the second option, then try again.)"
-            }
+        if error is Hotd0gBridgeError {
+            errorTitle = "hotd0g"
+            errorMessage = error.localizedDescription
         } else {
             errorTitle = selectedLanguage == "ar" ? "خطأ" : "Error"
             errorMessage = error.localizedDescription

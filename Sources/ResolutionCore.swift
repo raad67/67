@@ -38,57 +38,6 @@ enum ResolutionEditorError: LocalizedError {
     }
 }
 
-// MARK: - Pairing file
-
-enum PairingStore {
-    private static let fileName = "airlift_pairing.plist"
-    private static let defaultsKey = "airliftPairingPath"
-
-    static var currentURL: URL? {
-        if let stored = UserDefaults.standard.string(forKey: defaultsKey) {
-            let url = URL(fileURLWithPath: stored)
-            if FileManager.default.fileExists(atPath: url.path) { return url }
-        }
-        let fallback = supportDirectory.appendingPathComponent(fileName)
-        return FileManager.default.fileExists(atPath: fallback.path) ? fallback : nil
-    }
-
-    static var currentFileName: String { currentURL?.lastPathComponent ?? "No pairing file imported" }
-
-    @discardableResult
-    static func importFile(from sourceURL: URL) throws -> URL {
-        let hasAccess = sourceURL.startAccessingSecurityScopedResource()
-        defer { if hasAccess { sourceURL.stopAccessingSecurityScopedResource() } }
-
-        let data = try Data(contentsOf: sourceURL)
-        guard !data.isEmpty else { throw PairingStoreError.emptyFile }
-        let root = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
-        guard root is [String: Any] else { throw PairingStoreError.invalidPairingRecord }
-
-        try FileManager.default.createDirectory(at: supportDirectory, withIntermediateDirectories: true)
-        let destination = supportDirectory.appendingPathComponent(fileName)
-        try data.write(to: destination, options: .atomic)
-        UserDefaults.standard.set(destination.path, forKey: defaultsKey)
-        return destination
-    }
-
-    private static var supportDirectory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("67", isDirectory: true)
-    }
-}
-
-enum PairingStoreError: LocalizedError {
-    case emptyFile, invalidPairingRecord
-
-    var errorDescription: String? {
-        switch self {
-        case .emptyFile: return "The selected pairing file is empty."
-        case .invalidPairingRecord: return "The selected file is not a valid property-list pairing record."
-        }
-    }
-}
-
 // MARK: - Local backups
 
 enum BackupStore {
@@ -155,218 +104,74 @@ enum ResolutionPlistEditor {
     }
 }
 
-// MARK: - Airlift FFI bridge
+// MARK: - hotd0g same-device filesystem bridge
 
-private typealias AirliftLogCallback = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Void
-
-
-@_silgen_name("al_set_target_host")
-private func cSetTargetHost(_ host: UnsafePointer<CChar>?) -> Int32
-
-@_silgen_name("al_clear_target_hosts")
-private func cClearTargetHosts()
-
-@_silgen_name("al_exploit_read_file")
-private func cReadFile(
-    _ pairingPath: UnsafePointer<CChar>?, _ iosPath: UnsafePointer<CChar>?,
-    _ logCallback: AirliftLogCallback?, _ context: UnsafeMutableRawPointer?,
-    _ outputData: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
-    _ outputLength: UnsafeMutablePointer<Int>?,
-    _ outputError: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?
-) -> Int32
-
-@_silgen_name("al_bytes_free")
-private func cBytesFree(_ pointer: UnsafeMutablePointer<UInt8>?, _ length: Int)
-
-@_silgen_name("al_string_free")
-private func cStringFree(_ pointer: UnsafeMutablePointer<CChar>?)
-
-@_silgen_name("al_exploit_write_dir")
-private func cWriteDirectory(
-    _ pairingPath: UnsafePointer<CChar>?, _ sourceDirectory: UnsafePointer<CChar>?,
-    _ targetDirectory: UnsafePointer<CChar>?, _ logCallback: AirliftLogCallback?,
-    _ context: UnsafeMutableRawPointer?,
-    _ outputError: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?
-) -> Int32
-
-enum AirliftBridgeError: LocalizedError {
-    case missingPairingFile, operationFailed(String)
+enum Hotd0gBridgeError: LocalizedError {
+    case operationFailed(String)
 
     var errorDescription: String? {
-        switch self {
-        case .missingPairingFile: return "Import a valid pairing file before using Airlift."
-        case .operationFailed(let message): return message
-        }
+        if case .operationFailed(let message) = self { return message }
+        return nil
     }
 }
 
-private final class AirliftLogBuffer {
-    private let lock = NSLock()
-    private var storage: [String] = []
+enum Hotd0gBridge {
+    static let targetFile = "/private/var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.plist"
 
-    func append(_ line: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        storage.append(line)
-    }
+    // The upstream exploit grants filesystem access on this device, not a paired remote device.
+    // Serializing the calls prevents concurrent changes to the global XPC connection.
+    private static let lock = NSLock()
 
-    func snapshot() -> [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        return storage
-    }
-}
-
-private let airliftLogCallback: AirliftLogCallback = { context, message in
-    guard let context, let message else { return }
-    let buffer = Unmanaged<AirliftLogBuffer>.fromOpaque(context).takeUnretainedValue()
-    buffer.append(String(cString: message))
-}
-
-enum AirliftBridge {
-    private static let routeConfigurationLock = NSLock()
-    private static var configuredTargetHost: String?
-
-    // iOS 17+ stores managed mobile preferences under this path.
-    // Nugget's resolution editor uses the same canonical location.
-    static let targetFile = "/var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.plist"
-    private static let targetDirectory = "/var/mobile/Library/Preferences"
-    static func readDisplayConfiguration(pairingURL: URL?, targetHost: String) async throws -> Data {
-        guard let pairingURL else { throw AirliftBridgeError.missingPairingFile }
-        return try await Task.detached(priority: .userInitiated) {
-            try readSynchronously(pairingPath: pairingURL.path, remotePath: targetFile, targetHost: targetHost)
-        }.value
-    }
-
-    static func writeDisplayConfiguration(_ data: Data, pairingURL: URL?, targetHost: String) async throws {
-        guard let pairingURL else { throw AirliftBridgeError.missingPairingFile }
+    static func readDisplayConfiguration() async throws -> Data {
         try await Task.detached(priority: .userInitiated) {
-            try writeSynchronously(data, pairingPath: pairingURL.path, remotePath: targetFile, targetHost: targetHost)
-        }.value
-    }
-
-    private static func configureTunnel(targetHost: String) throws {
-        let normalizedHost = targetHost.trimmingCharacters(in: .whitespacesAndNewlines)
-        var address = in_addr()
-        guard normalizedHost.withCString({ inet_pton(AF_INET, $0, &address) }) == 1 else {
-            throw AirliftBridgeError.operationFailed("Enter a valid IPv4 connection address, for example 10.7.0.1.")
-        }
-
-        // Airlift caches its last working RSD route. Clear that cache only when
-        // the user changes the configured endpoint, otherwise keep fast reconnects.
-        routeConfigurationLock.lock()
-        defer { routeConfigurationLock.unlock() }
-
-        if configuredTargetHost != normalizedHost {
-            cClearTargetHosts()
-        }
-
-        let primaryResult = normalizedHost.withCString { cSetTargetHost($0) }
-        guard primaryResult == 0 else {
-            throw AirliftBridgeError.operationFailed(
-                "Airlift could not configure its primary VPN target (code \(primaryResult))."
-            )
-        }
-
-        configuredTargetHost = normalizedHost
-
-        // Use only the explicit VPN/tunnel endpoint. Local interface addresses
-        // belong to this app's device, not necessarily to the paired target, and
-        // must never be sent as Airlift peer candidates.
-    }
-
-    private static func readSynchronously(pairingPath: String, remotePath: String, targetHost: String) throws -> Data {
-        try configureTunnel(targetHost: targetHost)
-        let logs = AirliftLogBuffer()
-        let context = Unmanaged.passUnretained(logs).toOpaque()
-
-        var output: UnsafeMutablePointer<UInt8>?
-        var outputLength = 0
-        var outputError: UnsafeMutablePointer<CChar>?
-
-        let result = pairingPath.withCString { pairing in
-            remotePath.withCString { path in
-                cReadFile(
-                    pairing,
-                    path,
-                    airliftLogCallback,
-                    context,
-                    &output,
-                    &outputLength,
-                    &outputError
-                )
-            }
-        }
-
-        let message = consumeError(outputError)
-        guard result == 0, let output else {
-            throw AirliftBridgeError.operationFailed(
-                diagnosticError(message, fallback: "Airlift read failed (code \(result)).", logs: logs)
-            )
-        }
-
-        defer { cBytesFree(output, outputLength) }
-        return Data(bytes: output, count: outputLength)
-    }
-
-    private static func writeSynchronously(_ data: Data, pairingPath: String, remotePath: String, targetHost: String) throws {
-        try configureTunnel(targetHost: targetHost)
-        let leaf = URL(fileURLWithPath: remotePath).lastPathComponent
-        let stage = FileManager.default.temporaryDirectory
-            .appendingPathComponent("67-Airlift-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: stage) }
-        try data.write(to: stage.appendingPathComponent(leaf), options: .atomic)
-
-        let logs = AirliftLogBuffer()
-        let context = Unmanaged.passUnretained(logs).toOpaque()
-        var outputError: UnsafeMutablePointer<CChar>?
-
-        let result = pairingPath.withCString { pairing in
-            stage.path.withCString { source in
-                targetDirectory.withCString { target in
-                    cWriteDirectory(
-                        pairing,
-                        source,
-                        target,
-                        airliftLogCallback,
-                        context,
-                        &outputError
+            try withSession {
+                let result = hd_read(targetFile, 0, 8 * 1024 * 1024)
+                guard result["ok"] as? Bool == true,
+                      let data = result["data"] as? Data, !data.isEmpty else {
+                    throw Hotd0gBridgeError.operationFailed(
+                        "hotd0g read failed: errno=\(result["errnoValue"] ?? "?")."
                     )
                 }
+                return data
             }
-        }
+        }.value
+    }
 
-        let message = consumeError(outputError)
-        guard result == 0 else {
-            throw AirliftBridgeError.operationFailed(
-                diagnosticError(message, fallback: "Airlift write failed (code \(result)).", logs: logs)
+    static func writeDisplayConfiguration(_ data: Data) async throws {
+        try await Task.detached(priority: .userInitiated) {
+            try withSession {
+                let url = URL(fileURLWithPath: targetFile)
+                // In-place write avoids an atomic rename, which needs a directory-write grant.
+                // The caller saves the original before attempting this operation.
+                let file = try FileHandle(forWritingTo: url)
+                defer { try? file.close() }
+                try file.seek(toOffset: 0)
+                try file.write(contentsOf: data)
+                try file.truncate(atOffset: UInt64(data.count))
+                try file.synchronize()
+            }
+        }.value
+    }
+
+    private static func withSession<T>(_ operation: () throws -> T) throws -> T {
+        lock.lock()
+        defer { lock.unlock() }
+
+        let connect = hd_connect()
+        guard connect["ok"] as? Bool == true else {
+            throw Hotd0gBridgeError.operationFailed(
+                "hotd0g connection failed: \(connect["error"] ?? "no reply")."
             )
         }
-    }
 
-    private static func diagnosticError(
-        _ message: String?,
-        fallback: String,
-        logs: AirliftLogBuffer
-    ) -> String {
-        let primary = friendlyError(message, fallback: fallback)
-        let trace = logs.snapshot().suffix(14).joined(separator: "\n")
-        guard !trace.isEmpty else { return primary }
-        return primary + "\n\nAirlift diagnostic log:\n" + trace
-    }
-
-    private static func friendlyError(_ message: String?, fallback: String) -> String {
-        guard let message else { return fallback }
-        if message.localizedCaseInsensitiveContains("channel closed") {
-            return message + "\nAirTraffic closed its channel. The diagnostic log below identifies the last successful Airlift stage; VPN route detection alone does not prove the device session is alive."
+        // LocalStorage's fid= route grants files beneath /private/var/mobile/Library.
+        let grant = hd_fid_grant(targetFile)
+        guard grant["ok"] as? Bool == true else {
+            throw Hotd0gBridgeError.operationFailed(
+                "hotd0g could not grant access to the resolution plist: " +
+                "\(grant["detail"] ?? grant["error"] ?? grant["stage"] ?? "unknown error")"
+            )
         }
-        return message
-    }
-
-    private static func consumeError(_ pointer: UnsafeMutablePointer<CChar>?) -> String? {
-        guard let pointer else { return nil }
-        defer { cStringFree(pointer) }
-        return String(cString: pointer)
+        return try operation()
     }
 }
