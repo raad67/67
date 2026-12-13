@@ -125,7 +125,7 @@ enum Hotd0gBridge {
     static func readDisplayConfiguration() async throws -> Data {
         try await Task.detached(priority: .userInitiated) {
             try withSession {
-                let result = hd_read(targetFile, 0, 8 * 1024 * 1024)
+                let result = hd_read(targetFile, 0, 8 * 1024 * 1024) ?? [:]
                 guard result["ok"] as? Bool == true,
                       let data = result["data"] as? Data, !data.isEmpty else {
                     throw Hotd0gBridgeError.operationFailed(
@@ -157,7 +157,7 @@ enum Hotd0gBridge {
         lock.lock()
         defer { lock.unlock() }
 
-        let connect = hd_connect()
+        let connect = hd_connect() ?? [:]
         guard connect["ok"] as? Bool == true else {
             throw Hotd0gBridgeError.operationFailed(
                 "hotd0g connection failed: \(connect["error"] ?? "no reply")."
@@ -165,7 +165,7 @@ enum Hotd0gBridge {
         }
 
         // LocalStorage's fid= route grants files beneath /private/var/mobile/Library.
-        let grant = hd_fid_grant(targetFile)
+        let grant = hd_fid_grant(targetFile) ?? [:]
         guard grant["ok"] as? Bool == true else {
             throw Hotd0gBridgeError.operationFailed(
                 "hotd0g could not grant access to the resolution plist: " +
